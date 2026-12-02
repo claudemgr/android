@@ -23,7 +23,7 @@ IDEA.md is the project PLAN. AI.md (this file) is the SOURCE OF TRUTH.
 | File | Role | Update When |
 |------|------|-------------|
 | **AI.md** | SOURCE OF TRUTH - implementation rules (readonly) | No — use SPEC.md for project-specific rule overrides |
-| **SPEC.md** | Project-specific rule overrides — created only when a rule must contradict this specification or global. May be empty. SPEC.md wins over AI.md. | When a project rule must differ from this specification or global |
+| **SPEC.md** | Project-specific rule overrides and the technical contracts of IDEA.md features that this specification does not define (such a feature is built under the full baseline and never loosens it) — created only when a rule must contradict this specification or global, or such a feature needs its contract. May be empty. SPEC.md wins over AI.md. | When a project rule must differ from this specification or global, or an IDEA.md feature needs a technical contract |
 | **IDEA.md** | PROJECT PLAN - must follow AI.md | Features change, project variables change |
 
 **Rule hierarchy:** SPEC.md > AI.md > global CLAUDE.md. If SPEC.md and AI.md conflict, SPEC.md wins — that is its purpose.
@@ -699,7 +699,8 @@ DOCKER_IMAGE ?= casjaysdev/android:latest
 PROJECT_NAME ?= {project_name}
 PROJECT_ORG ?= {project_org}
 INTERNAL_NAME ?= {internal_name}
-DOCKER_MEM   ?= 4g
+# 6g, not 4g: a full test run with the complete DNS provider validation is killed (exit 137) at 4g and passes at 6g
+DOCKER_MEM   ?= 6g
 DOCKER_CPUS  ?= 2
 
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
