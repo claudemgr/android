@@ -757,6 +757,9 @@ INTERNAL_NAME ?= {internal_name}
 DOCKER_MEM   ?= 8g
 DOCKER_CPUS  ?= 2
 
+# Hard ceiling in seconds for ONE container run, so a hung step can never hold a container for hours
+DOCKER_TIMEOUT ?= 3600
+
 # CPU weight under contention (Docker's default is 1024): a build never starves the host's other work
 DOCKER_CPU_SHARES ?= 256
 TMP_ROOT ?= $(if $(TMPDIR),$(TMPDIR),$(HOME)/.local/tmp)
@@ -765,9 +768,27 @@ PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH  := $(shell date -u +%s)
 
+# docker-guard: one run per project. Removes this project's exited or past-deadline containers and past-deadline networks by exact name (label owner) and exits 75 while a live run exists
+.PHONY: docker-guard
+docker-guard:
+	@now=$$(date +%s); live=0; \
+	for row in $$(docker ps -a --filter "label=owner=$(PROJECT_NAME)" --format '{{.Names}}|{{.State}}|{{.Label "deadline"}}'); do \
+		name=$${row%%|*}; rest=$${row#*|}; state=$${rest%%|*}; deadline=$${rest#*|}; \
+		if [ "$$state" = running ] && [ "$${deadline:-0}" -gt "$$now" ]; then live=1; continue; fi; \
+		docker stop "$$name" >/dev/null 2>&1 || true; \
+		docker rm -v "$$name" >/dev/null && echo "removed leaked container $$name"; \
+	done; \
+	for row in $$(docker network ls --filter "label=owner=$(PROJECT_NAME)" --format '{{.Name}}|{{.Label "deadline"}}'); do \
+		name=$${row%%|*}; deadline=$${row#*|}; \
+		if [ "$${deadline:-0}" -le "$$now" ]; then docker network rm "$$name" >/dev/null 2>&1 && echo "removed leaked network $$name"; fi; \
+	done; \
+	if [ "$$live" = 1 ]; then echo "another run of $(PROJECT_NAME) is active" >&2; exit 75; fi
+
 build:
 	@mkdir -p $(PROJECT_TMP_DIR)/android/gradle $(PROJECT_TMP_DIR)/android/build
-	docker run --rm --name {project_name}-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
+	@$(MAKE) --no-print-directory docker-guard
+	timeout -k 30 $(DOCKER_TIMEOUT) docker run --rm --no-healthcheck --name {project_name}-$$(head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8) \
+	  --label owner={project_name} --label deadline=$$(( $$(date +%s) + $(DOCKER_TIMEOUT) + 60 )) \
 	  --memory=$(DOCKER_MEM) --cpus=$(DOCKER_CPUS) --cpu-shares=$(DOCKER_CPU_SHARES) \
 	  -v $(PWD):/workspace -v $(PROJECT_TMP_DIR):/project-tmp -w /workspace \
 	  -e PROJECT_TMP_DIR=/project-tmp -e GRADLE_USER_HOME=/project-tmp/android/gradle \
@@ -780,11 +801,12 @@ Rules:
 - Source tree → `/workspace`; the single project Gradle cache → `GRADLE_USER_HOME=/project-tmp/android/gradle`; all module build outputs → `/project-tmp/android/build` (configure each module's `layout.buildDirectory` from `PROJECT_TMP_DIR`).
 - The image's pre-warmed wrapper distribution lives at `/root/.gradle`; seed it once into the canonical Gradle cache: `mkdir -p /project-tmp/android/gradle; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/` as the first container step.
 - **Never volume-mount `/opt/android-sdk`** — it overlays the baked SDK. `ANDROID_HOME` is preset in the image.
-- `--rm --name {project_name}-{8 hex characters}` on every run (the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
+- `--rm --name {project_name}-{8 hex characters}` on every run (EXACTLY 8 lowercase hex characters, the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
+- Every container, sidecar and network carries `--label owner={project_name}` and `--label deadline={epoch}` (the start time plus `DOCKER_TIMEOUT` plus 60 seconds), and `make docker-guard` runs before every container start: it removes this project's exited or past-deadline containers and networks by exact name and exits `75` while a live run exists, so there is at most ONE run per project. No container is kept alive to be entered later (`sleep infinity`).
 - Native (JNI/NDK) projects: `cmake`/`ndk` versions are pinned in `app/build.gradle` AND pre-baked into the toolchain image at those same versions — Gradle must never lazily download SDK components mid-build (nondeterministic, and corrupt mid-build `sdkmanager` downloads are a known CI flake).
 - The container receives `VERSION` and `BUILD_EPOCH` as `-e` flags on every Gradle run (they feed `versionName`/`versionCode`, PART 13 → Versioning), plus `KEYSTORE_PASSWORD`/`KEY_PASSWORD` for signed builds.
 - In Makefiles use `$(PWD)`; in direct shell commands use `$PWD` (never `$(pwd)`).
-- Test-service containers (a test sshd, a mock API) run on an isolated named network `{project_name}-test-net`, torn down after tests.
+- Test-service containers (a test sshd, a mock API) run on an isolated named network `{project_name}-XXXXXXXX` (8 lowercase hex characters, never a fixed name) with the run labels, removed by exact name after its containers when the tests end, even on failure.
 
 ---
 
