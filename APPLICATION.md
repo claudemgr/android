@@ -1525,7 +1525,7 @@ Sample resolution step (applies identically to all three workflows):
     echo "Keystore decoded and ready"
 ```
 
-The `$GITHUB_ENV` line is the GitHub form: Gitea and Forgejo use `$GITEA_ENV` (or `$GITHUB_ENV` where the runner sets it); GitLab and Jenkins export the two variables in the job script instead. The hard-fail checks are identical on every provider.
+`$GITHUB_ENV` is used on GitHub, Gitea and Forgejo alike (Forgejo sets no `GITEA_ENV`); GitLab and Jenkins export the two variables in the job script instead. The hard-fail checks are identical on every provider.
 
 Never commit a fixed fallback password (the `Makefile`'s dev-keystore default excepted, since that keystore is itself a throwaway, gitignored, never-committed dev artifact regenerated on demand).
 
