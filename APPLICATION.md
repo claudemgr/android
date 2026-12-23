@@ -765,6 +765,9 @@ PROJECT_TMP_DIR ?= $(TMP_ROOT)/$(PROJECT_ORG)/$(INTERNAL_NAME)
 # Local builds only: VERSION env > non-empty release.txt > devel rule (short commit id, devel outside git)
 VERSION      ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
 BUILD_EPOCH  := $(shell date -u +%s)
+# Size cap of the build outputs plus the Gradle build cache in MB (20 GB); a run at or over it empties both first
+BUILD_MAX_MB ?= 20480
+TRIM_BUILD   = { [ $$(du -smc /project-tmp/android/build /project-tmp/android/gradle/caches/build-cache-* 2>/dev/null | tail -n 1 | cut -f1) -lt $(BUILD_MAX_MB) ] || rm -rf /project-tmp/android/build/* /project-tmp/android/gradle/caches/build-cache-*; }
 
 build:
 	@mkdir -p $(PROJECT_TMP_DIR)/android/gradle $(PROJECT_TMP_DIR)/android/build
@@ -774,11 +777,12 @@ build:
 	  -e PROJECT_TMP_DIR=/project-tmp -e GRADLE_USER_HOME=/project-tmp/android/gradle \
 	  -e VERSION=$(VERSION) -e BUILD_EPOCH=$(BUILD_EPOCH) \
 	  $(DOCKER_IMAGE) \
-	  sh -c 'mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/; ./gradlew assembleDebug'
+	  sh -c 'mkdir -p /project-tmp/android/gradle /project-tmp/android/build; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/; $(TRIM_BUILD); ./gradlew assembleDebug'
 ```
 
 Rules:
 - Source tree → `/workspace`; the single project Gradle cache → `GRADLE_USER_HOME=/project-tmp/android/gradle`; all module build outputs → `/project-tmp/android/build` (configure each module's `layout.buildDirectory` from `PROJECT_TMP_DIR`).
+- **Size cap:** every Gradle run (`build`, `release`, `test`, `check`) first runs `TRIM_BUILD`, which empties the build outputs and the Gradle build cache once together they reach `BUILD_MAX_MB` (20 GB); downloaded dependencies and the wrapper stay.
 - The image's pre-warmed wrapper distribution lives at `/root/.gradle`; seed it once into the canonical Gradle cache: `mkdir -p /project-tmp/android/gradle; [ -d /project-tmp/android/gradle/wrapper ] || cp -a /root/.gradle/wrapper /project-tmp/android/gradle/` as the first container step.
 - **Never volume-mount `/opt/android-sdk`** — it overlays the baked SDK. `ANDROID_HOME` is preset in the image.
 - `--rm --name {project_name}-{8 hex characters}` on every run (EXACTLY 8 lowercase hex characters, the suffix of the sample: `head -c6 /dev/urandom | od -An -tx1 | tr -d ' \n' | cut -c1-8`); resource limits always set; never `-it` for batch commands.
