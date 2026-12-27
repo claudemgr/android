@@ -635,7 +635,7 @@ Every non-trivial user flow (onboarding, primary task, import/export) is documen
 ├── gradle.properties
 ├── gradlew                       # Gradle wrapper (committed)
 ├── gradle/wrapper/               # wrapper properties + jar (committed)
-├── app/                          # single Gradle module
+├── app/                          # single Gradle module, unless IDEA.md declares another layout (PART 0)
 │   ├── build.gradle
 │   ├── proguard-rules.pro        # release keep rules
 │   ├── proguard-fdroid.pro       # extra rules for reproducible F-Droid flavor
@@ -652,7 +652,7 @@ Every non-trivial user flow (onboarding, primary task, import/export) is documen
 │   ├── Dockerfile                # optional runtime/CI helpers — NOT a toolchain image
 │   └── docker-compose.yml        # optional test-service containers
 ├── scripts/                      # build/install/emulator/release helpers
-├── deps/                         # optional: committed, project-specific support files not part of the build/release output (e.g. scripts or Dockerfiles for building a dependency) — never a cache or temp/output dir
+├── deps/                         # optional: committed, project-specific support files not part of the build/release output (e.g. scripts or Dockerfiles for building a dependency) — never a cache or temp/output dir; a dependency built here is not a Gradle module of the project unless IDEA.md declares it in the module layout
 ├── metadata/                     # F-Droid metadata ({app_id}.yml)
 
 ├── Makefile
@@ -1448,7 +1448,13 @@ Creation order: security-only workflows first, `ci.yml` and the channel workflow
 - All build, test, lint and release jobs run in `casjaysdev/android:latest` (or the project-declared image) — **no inline tool install** (`sdkmanager`, `apt-get`, `curl | sh` in steps). The secret-scan job is the one host-runner job (it needs the host Docker daemon).
 - Third-party actions pinned to full commit SHAs, never tags.
 - Signing keystore decoded from a `KEYSTORE_BASE64` secret at job time — never committed.
-- Gradle cache keyed on `hashFiles('**/*.gradle*', '**/gradle-wrapper.properties')`.
+- Gradle cache, the same contract on every provider: the cached directory is the Gradle cache (`GRADLE_USER_HOME`), and the key changes when a Gradle build file or the wrapper version changes
+
+| Provider | Key and cache |
+|----------|---------------|
+| GitHub, Gitea, Forgejo | cache action keyed on `hashFiles('**/*.gradle*', '**/gradle-wrapper.properties')` |
+| GitLab | `cache:key:files` with `gradle/wrapper/gradle-wrapper.properties` and `gradle/libs.versions.toml` (it takes two files). GitLab caches only paths inside the project, so there `GRADLE_USER_HOME` is `$CI_PROJECT_DIR/.gradle-cache` (gitignored): the one exception to "no caches in the checkout", on a disposable runner checkout |
+| Jenkins | no cache step: `GRADLE_USER_HOME` is the stable directory under `$PROJECT_TMP_DIR` on the agent and stays between builds; Gradle validates its own entries |
 - TruffleHog secret scan on every push and PR: a host-runner job (no `container:`), SHA-pinned, with `fetch-depth: 0`. Range scans (PR `base.sha` to `head.sha`; push `event.before` to `event.after`) fail on `verified` and `unknown` results; a new-branch push (`before` all zeros) or manual run scans the full history and fails on `verified` only. `base` is never `default_branch` (after a push it equals HEAD and the scan is skipped). Always pass `--exclude-paths=.github/trufflehog-exclude.txt` (same path on every provider; one regex per line, no comments); it lists only non-production files: `^AI\.md$`, `^gradle/verification-metadata\.xml$` when dependency verification is on, and the fixtures directory `(^|/)app/src/test/resources/fixtures/` only when the project has one; adding a path needs a reason in the commit message. Documentation examples never hold a credential-shaped string (connection strings use `{user}:{password}` placeholders); fixture values are obviously fake, and a test that needs a credential-shaped string builds it at run time; a reviewed true false positive is allowlisted with truffleHog's inline `trufflehog:ignore` comment. GitLab and Jenkins run the same contract in Docker: `trufflehog git file://. --since-commit HEAD~1 --results=verified,unknown --exclude-paths=.github/trufflehog-exclude.txt --fail` for a range, `trufflehog git file://. --results=verified --exclude-paths=.github/trufflehog-exclude.txt --fail` for the full history.
 - Public repos ship `.github/SECURITY.md`: supported versions, private vulnerability reporting as the primary channel (never a public issue tracker), and the disclosure timeline. `CODEOWNERS` lists explicit owners for workflows, signing/release files, and crypto/Keystore code.
 - **DependencyCheck needs an NVD API key and is skipped without one.** The NVD feed is only usable with a key (https://nvd.nist.gov/developers/request-an-api-key); unauthenticated lookups are throttled until the scan fails, so a missing key is a setup gap, not a vulnerability finding. The key is read from the `NVD_API_KEY` environment variable (a repo/CI secret on every provider), never hardcoded. When it is unset or empty: the Gradle `dependencyCheck` extension does not register the key and the aggregate task is disabled (`onlyIf { System.getenv('NVD_API_KEY') }`), the CI step prints one `DependencyCheck skipped: NVD_API_KEY is not set` line and exits `0`, and the job is not marked failed. The check is a shell test inside the step (provider `if:` expressions cannot read a secret directly), so all five provider workflows behave the same. When the key is set the check runs normally.
