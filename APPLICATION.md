@@ -1382,7 +1382,7 @@ Include only if the IDEA.md `### Applicability` matrix declares `backup_sync: ye
 | Migration tests | `app/src/test/` (JVM, Robolectric) + committed schemas | every `make check`, so every Room version bump is proven by the gate; an instrumented copy in `app/src/androidTest/` is optional |
 
 - New behavior ships with a test that fails before and passes after.
-- Timestamp and Unix-time conversion tests use 64-bit values and cover epoch seconds `2147483647`, `2147483648`, `2208988800`, and `253402300799`; parsing, formatting, and serialization must preserve each value. These JVM unit tests run in the normal `make check` gate.
+- Timestamp and Unix-time conversion tests use 64-bit values and cover epoch seconds `2147483647`, `2147483648`, `2208988800`, and `253402207200`; parsing, formatting, and serialization must preserve each value. These JVM unit tests run in the normal `make check` gate.
 - Room migrations are tested with `MigrationTestHelper` against the committed schema JSON, on the JVM under Robolectric in `app/src/test/` (the committed schema directory is a test asset source), so the device-free `make check` gate runs them; they need no emulator.
 - Instrumented tests are **required** — not best-effort — before tagging a release and for changes touching crypto, storage, transport, or exported components whenever an emulator/device is reachable (PART 1 commit workflow).
 
@@ -1436,6 +1436,10 @@ Every project targets all five CI/CD providers — same gates, different syntax,
 | Jenkins | `Jenkinsfile` (Build / Test / Security stages run sequentially because they share project-scoped build and Gradle cache paths, then the channel stage Devel / Beta / Release, chosen by `when`) | Declarative Pipeline |
 
 **Run history cleanup:** After a successful run, the AI has standing permission to delete every older completed failed run and its logs for the same workflow and ref, without asking. If no successful run exists for that workflow/ref, retain failures for diagnosis. Preserve running and successful runs, tags, releases and published artifacts. The provider is the one `git remote get-url origin` names (GitHub, Gitea, Forgejo, GitLab and so on); use existing authenticated access to it only; never add credentials, secrets or permissions. Artifact retention remains separate.
+
+**Container-written files:** A CI step or script that mounts a host directory into a container leaves it removable by the user that cleans it: the container runs as that user (`--user "$(id -u):$(id -g)"`), or, when it must run as root or the service account, it removes or `chown`s the files back from inside a container before it exits (in the cleanup trap). A cleanup that cannot delete is a defect, never hidden with `|| true`.
+
+**Scripts CI calls:** A script that both a developer and CI run starts a toolchain container only when it is not already in one: inside a container (`/.dockerenv`, `/run/.containerenv` or `$container`) that has the tool on `PATH` it runs the tool directly, because a job container has no Docker client or daemon. A tool found on a bare host or runner never counts. A job that must start containers (image build, image scan, database compatibility) runs on the host runner with no `container:`.
 
 | Gate | GitHub | GitLab | Gitea / Forgejo | Jenkins | Trigger | Job |
 |---|---|---|---|---|---|---|
