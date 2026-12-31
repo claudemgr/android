@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612311337
+# {PROJECT_NAME} Android Application Specification - 0.0.202612311352
 
 **Name**: {project_name}
 
@@ -764,6 +764,8 @@ ABI splits ON for release. Rename outputs with simplified arch tags:
 - **Pre-flight before adding any new dependency:** check its vulnerability status first (OWASP DependencyCheck locally, or the upstream advisory feed). Never add a dependency carrying an unpatched critical/high CVE; if no unaffected version exists, record the decision and the mitigating controls in IDEA.md.
 
 ## Make targets (canonical set)
+
+**Eight targets (`help`, `check`, `build`, `release`, `lint`, `test`, `install`, `clean`). DO NOT ADD MORE.**
 
 | Target | Effect | Output |
 |---|---|---|
