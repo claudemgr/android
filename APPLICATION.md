@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612311323
+# {PROJECT_NAME} Android Application Specification - 0.0.202612311337
 
 **Name**: {project_name}
 
@@ -771,6 +771,7 @@ ABI splits ON for release. Rename outputs with simplified arch tags:
 | `check` | compile + `ktlint`/`detekt` lint + JVM unit tests inside Docker (fast, device-free gate) | stdout |
 | `build` | debug APKs inside Docker | `$PROJECT_TMP_DIR/android/build/` |
 | `release` | release APKs inside Docker (local verification only — real releases are CI) | `$PROJECT_TMP_DIR/android/build/` |
+| `lint` | `ktlint`/`detekt` inside Docker, no tests | stdout |
 | `test` | everything in `check` plus instrumented/UI tests when an emulator/device is reachable | report |
 | `install` | `adb install -r` universal APK (device path — skip when adb absent) | device |
 | `clean` | remove `$PROJECT_TMP_DIR/android/build/` only; cache cleanup is separate | — |
