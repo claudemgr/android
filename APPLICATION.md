@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612310625
+# {PROJECT_NAME} Android Application Specification - 0.0.202612311053
 
 **Name**: {project_name}
 
@@ -1427,7 +1427,7 @@ Provider-specific file locations and syntax: the matching `*_conventions.md` glo
 
 ## Workflow set
 
-Every project targets all five CI/CD providers — same gates, different syntax, zero vendor lock-in. No `build-toolchain.yml` equivalent on any provider (`casjaysdev/android:latest` is maintained externally, see above).
+Every project targets all five CI/CD providers — same gates, different syntax, zero vendor lock-in. No `build-toolchain.yml` equivalent on any provider by default (`casjaysdev/android:latest` is maintained externally, see above).
 
 | Provider | Workflow location | Syntax / runner |
 |----------|------------------|-----------------|
