@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202701010029
+# {PROJECT_NAME} Android Application Specification - 0.0.202701010200
 
 **Name**: {project_name}
 
@@ -867,6 +867,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 
 - **The app supports migrations:** it carries an ordered list of data-migration steps, a runner that applies the steps newer than `app.spec_version` once the database opens, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing. After a step succeeds the runner writes that step's version as the record, so a completed step never runs again; a failed step leaves the record and runs again at the next start, so every step is safe to repeat. A test hands the runner its fixture step; the shipped list holds none. The additive `Migration(N, N+1)` of "Schema changes" is Room's form of the additive schema step, not a data migration.
 - **Actual migrations are removed:** a project that carries any deletes them (data-migration steps, Room migrations for changes made before the reset cutoff, `SharedPreferencesMigration` and other key or store conversions, data conversions and backfills, legacy key, path and format handling, table rebuilds, older backup-format readers, and their tests and documentation); the list, the runner and its test stay, and every schema is written in its final form
+- **A reset or migration cleanup never deletes the defaults in the code (NON-NEGOTIABLE).** "Delete", "wipe", "remove" and "reset" in these rules mean what an install has on its machine (config files, data, cache, log and backup directories, database tables and stored credentials) and the compatibility code named above. The default settings and values written in the code, the schema, the seed and built-in data and the embedded files all stay: they are what a wiped install starts from again.
 - **Why a reset, and what the project does meanwhile.** The changes are too large to migrate, so existing installs are reset instead. While migrations are off the project removes every existing migration and the compatibility code around it, keeps the migration list and runner (rewritten clean, with no step), writes every schema, key and name in its final form, cleans up the code, renames and fixes what is wrong and fixes every bug it finds; nothing is written to keep an old form, name or file working.
 - **Unknown preference keys are removed:** a key neither this specification nor IDEA.md defines is deleted from the store when it is loaded
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
