@@ -1,4 +1,4 @@
-# {PROJECT_NAME} Android Application Specification - 0.0.202612311544
+# {PROJECT_NAME} Android Application Specification - 0.0.202701010029
 
 **Name**: {project_name}
 
@@ -863,7 +863,7 @@ The Room/database sections apply only if the IDEA.md `### Applicability` matrix 
 
 ## No Migrations
 
-**This specification carries migration support and, for now, no migrations.** No migration step, legacy preference key, legacy column, legacy table, renamed-file upgrade or older backup format exists, and none is added until the user declares that migrations start at a named specification version, which is when the reset is turned off.
+**This specification carries migration support and, for now, no migrations.** No migration step, legacy preference key, legacy column, legacy table, renamed-file upgrade or older backup format exists, and none is added until the user declares that migrations start at a named specification version, which is when the reset is turned off. An additive Room `Migration(N, N+1)` for a table, column or index added after the reset cutoff ("Schema changes") is part of the schema step, not a migration in this sense.
 
 - **The app supports migrations:** it carries an ordered list of data-migration steps, a runner that applies the steps newer than `app.spec_version` once the database opens, and a test that runs a fixture step. The list is empty while migrations are off, and the runner then does nothing and writes nothing. After a step succeeds the runner writes that step's version as the record, so a completed step never runs again; a failed step leaves the record and runs again at the next start, so every step is safe to repeat. A test hands the runner its fixture step; the shipped list holds none. The additive `Migration(N, N+1)` of "Schema changes" is Room's form of the additive schema step, not a data migration.
 - **Actual migrations are removed:** a project that carries any deletes them (data-migration steps, Room migrations for changes made before the reset cutoff, `SharedPreferencesMigration` and other key or store conversions, data conversions and backfills, legacy key, path and format handling, table rebuilds, older backup-format readers, and their tests and documentation); the list, the runner and its test stay, and every schema is written in its final form
